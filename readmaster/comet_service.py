@@ -13,14 +13,24 @@ class ResidentWorker:
         self.process = self.timer = self.log = None
         self.identity = None
         self.idle_seconds = idle_seconds
-        self.last_used = time.monotonic()
         self.last_report = None
 
-    def _stop(self):
+    def _stop(self, *, graceful=True):
         if self.timer:
             self.timer.cancel()
             self.timer = None
         if self.process:
+            # A serving worker exits its input loop at EOF. Waiting also lets a
+            # Windows venv launcher reap its child before the log is reused.
+            try:
+                self.process.stdin.close()
+            except BrokenPipeError:
+                pass
+            if graceful and self.process.poll() is None:
+                try:
+                    self.process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
             if self.process.poll() is None:
                 self.process.terminate()
                 try:
@@ -28,7 +38,6 @@ class ResidentWorker:
                 except subprocess.TimeoutExpired:
                     self.process.kill()
                     self.process.wait()
-            self.process.stdin.close()
             self.process = None
         if self.log:
             self.log.close()
@@ -40,7 +49,9 @@ class ResidentWorker:
 
     def _expire(self):
         with self.lock:
-            if time.monotonic() - self.last_used >= self.idle_seconds:
+            # A cancelled timer can already be waiting on this lock. Only the
+            # timer installed after the most recent call owns this idle period.
+            if self.timer is threading.current_thread():
                 self._stop()
 
     def invoke(self, python, worker, root, inp, out, cancelled):
@@ -79,11 +90,10 @@ class ResidentWorker:
             self.last_report = reply.get('worker')
             return reply
         except BaseException:
-            self._stop()
+            self._stop(graceful=False)
             raise
         finally:
             if self.process is not None:
-                self.last_used = time.monotonic()
                 self.timer = threading.Timer(self.idle_seconds, self._expire)
                 self.timer.daemon = True
                 self.timer.start()

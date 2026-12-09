@@ -1,14 +1,46 @@
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from readmaster.comet_service import ResidentWorker
 
 
 class ServiceTests(unittest.TestCase):
+    def test_idle_timer_releases_worker_and_finishes_its_input_loop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            worker = root / 'fixture_worker.py'
+            worker.write_text("""import json, sys
+from pathlib import Path
+for line in sys.stdin:
+    out = Path(json.loads(line)['output'])
+    temp = out.with_suffix('.tmp')
+    temp.write_text('{}')
+    temp.replace(out)
+Path(__file__).with_suffix('.closed').touch()
+""", encoding='utf-8')
+            service = ResidentWorker(idle_seconds=.1)
+            try:
+                # Model the boundary where the timer wakes before the elapsed-time
+                # clock reports the deadline. The worker should still be retired.
+                with patch('readmaster.comet_service.time', wraps=time) as clock:
+                    clock.monotonic.side_effect = lambda: 10.099 if service.timer else 10.0
+                    service.invoke(sys.executable, worker, root, root/'input', root/'out', lambda: False)
+                    process = service.process
+                    if process is not None:
+                        try:
+                            process.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            self.fail('idle worker never stopped')
+                self.assertTrue(worker.with_suffix('.closed').exists(), 'worker did not finish its input loop')
+            finally:
+                service.close()
+
     def test_process_reused_then_idle_released(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

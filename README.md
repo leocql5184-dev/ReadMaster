@@ -3,6 +3,8 @@ reading tool for amateur
 
 ReadMaster 是<img src="assets/readme/student.svg" alt="初入科研的大学生" width="236.67" height="33.73">做的面向初入科研的大学生的 Windows 论文阅读器。中文译文显示在 PDF 正文原来的位置；遇到术语、长句或值得学习的科研表达，点击句块即可查看对应英文，再次点击恢复中文。
 
+[项目文档](docs/README.md) · [架构说明](ARCHITECTURE.md) · [测试与验收记录](docs/verification.md)
+
 ## 为什么做这个产品
 
 刚开始读论文时，往往有很多困难：研究背景不熟悉，专业概念需要理解，英语表达又增加了一层阅读负担。读者希望借助中文抓住文章主线，也希望通过英文核对细节，了解论文的写法，逐渐积累本领域的英文科研表达。
@@ -64,6 +66,8 @@ ReadMaster 先用 Kiwi 筛查，再对低分、规则异常或前轮阻塞单元
 
 如果使用完整便携客户端，保留其运行目录并启动 `ReadMaster.exe`。需要 Windows WebView2 Runtime；翻译前在 Models 中配置自己的 API，或登录自己的 Codex 账号。当前提供 OpenAI、DeepSeek、GLM API 入口以及 Codex CLI 通道，实际可用模型取决于服务商和账号权限。
 
+完整 Windows 安装包的构建、在线入口和离线分包使用方法见 [Windows 安装与发布](WINDOWS安装与发布.md)。该安装方案包含运行环境和两份量化模型，模型按非商业许可分发；使用随包模型不需要 Hugging Face 登录。源码 ZIP 本身不包含这些大文件。公开下载是否可用，以实际 GitHub Release 为准。
+
 开发运行建议使用 Python 3.12，在项目根目录执行：
 
 ```powershell
@@ -73,13 +77,30 @@ python -m venv .venv
 .venv\Scripts\python.exe scripts/setup_comet.py
 ```
 
-在 Hugging Face 的两个模型页面分别接受访问条件，并按官方说明配置本机认证；首次使用需下载权重与相关资源，预留数十 GB 磁盘空间和足够内存。上述脚本安装运行环境，不代表模型已下载或账号已获授权。准备后启动：
+上述脚本只安装运行环境。默认入口使用本地双量化模型，启动翻译评估前需准备完整模型包（包含 `manifest.json`、`verified.json`、`weights.pt`、编码器及声明文件）：
+
+- `data/comet-models/cometkiwi-int8/`
+- `data/comet-models/xcomet-xl-int8/`
+
+模型包不随源码仓库提供，目前也没有公开的一键下载地址。量化导出脚本依赖本机敏感性分析和验证产物，不能当作下载仓库即可运行的通用安装器。默认缺包时会提示缺失，不自动转为原始大模型。模型包及运行环境准备后启动：
 
 ```powershell
 .venv\Scripts\python.exe launcher.py
 ```
 
+未准备量化包而需要使用原版时，在 Hugging Face 的两个模型页面分别接受访问条件，并按官方说明配置本机认证，再显式执行 `.venv\Scripts\python.exe launcher.py --comet-mode fp32`。原版首次使用需下载权重与相关资源，预留数十 GB 磁盘空间和足够内存；安装脚本不代表账号已获授权。
+
 使用 Codex 通道还需自行安装并登录官方 Codex CLI，或提供完整客户端中的对应工具。API 通道需支持本项目使用的结构化输出。模型调用可能消耗额度或产生费用。
+
+本地已支持经过重载验证的混合 INT8 模型包：XCOMET 权重约 4.48 GB，COMETKiwi 约 1.04 GB，合计约 5.52 GB。当前 `launcher.py` 及由它构建的 `ReadMaster.exe` 默认进入双量化 CPU 线路，评分使用 6 线程；本机旧 EXE 应使用新构建替换。缺包、验证标记失效或 CUDA 配置冲突会明确报错，加载权重时还会检查文件哈希。配方、实测和验证范围见 [XCOMET量化说明.md](XCOMET量化说明.md) 与 [COMETKiwi量化说明.md](COMETKiwi量化说明.md)；不代表量化无损。
+
+命令行 `--comet-mode quantized|fp32|auto` 优先于 `READMASTER_COMET_MODE` 环境变量；默认 `quantized`。`auto` 保留旧版“优先量化、缺失用原版”的行为，仅供显式选择。自定义 `READMASTER_KIWI_MODEL` / `READMASTER_XCOMET_MODEL` 在量化模式下也必须指向对应模型的已验证 manifest；原版模式下可指定原版模型与 revision。直接调用后端的研究脚本未设置模式时仍用 `auto`，不影响历史对照实验。
+
+可用 `.\ReadMaster.exe --check-models model-check.json`（源码用 `launcher.py` 替代 EXE）生成入口诊断，查看实际模型路径、模式及运行环境。该检查验证路由和文件存在，不加载大模型；推理时才完整校验权重。量化模型不改变翻译 LLM 的配置，翻译和审校仍使用 Models 中的服务。
+
+## 发布源码
+
+运行 `.venv\Scripts\python.exe scripts/prepare_github_source.py`，可在 `output/github-source-*/` 得到公开源码快照和 ZIP。导出脚本按允许列表收集源码、测试、公开文档与许可，并扫描常见令牌、私钥和个人目录路径。发布时以快照同步仓库，本地论文、模型、账号会话和备份保存在开发环境。
 
 ## 数据与隐私
 
@@ -88,6 +109,8 @@ python -m venv .venv
 翻译和语义审校会把论文文本、上下文及术语发送给你配置的模型服务；它不是完全离线应用。发布源码时不要加入 `data/`、账号会话、`.env`、构建目录或个人备份。
 
 ## 开发入口
+
+运行 `.venv\Scripts\python.exe tools/verify_behavior.py run` 可执行 Python、字数统计和 Edge 阅读交互回归。环境要求与最近一次完整测试结果见[测试与验收记录](docs/verification.md)。
 
 | 位置 | 职责 |
 | --- | --- |

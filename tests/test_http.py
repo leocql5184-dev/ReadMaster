@@ -2,12 +2,53 @@
 import hashlib
 import json
 import os
+from pathlib import Path
+import tempfile
+import threading
 import unittest
 import urllib.request
 import urllib.error
+from unittest.mock import patch
+
+import pymupdf
+from readmaster import server
 
 BASE=os.environ.get('READMASTER_TEST_URL','http://127.0.0.1:8766')
 ID='f285b0971ae4a790e402fb93'
+
+
+class ImportTests(unittest.TestCase):
+    def test_import_and_reopen_by_content(self):
+        source = 'The experiment measures how students read scientific papers in two languages.'
+        with pymupdf.open() as fixture:
+            fixture.new_page().insert_text((72, 220), source)
+            pdf = fixture.tobytes()
+        ident = hashlib.sha256(pdf).hexdigest()[:24]
+        with tempfile.TemporaryDirectory() as temp, patch.object(server, 'DATA', Path(temp)), \
+                patch.object(server, 'DOCS', {}):
+            http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+            worker = threading.Thread(target=http.serve_forever, daemon=True)
+            worker.start()
+            base = f'http://127.0.0.1:{http.server_port}'
+            try:
+                for name, cached in [('first.pdf', False), ('renamed.pdf', True)]:
+                    request = urllib.request.Request(base + '/api/import?name=' + name,
+                                                     pdf, {'X-ReadMaster': '1'})
+                    with urllib.request.urlopen(request, timeout=10) as response:
+                        self.assertEqual(json.load(response), {'id': ident, 'cached': cached})
+                with urllib.request.urlopen(base + '/api/document/' + ident, timeout=10) as response:
+                    document = json.load(response)
+                self.assertEqual(len(document['pages']), 1)
+                self.assertIn(source, [s['source'].strip() for block in document['blocks']
+                                       for s in block['sentences']])
+                folder = Path(temp) / 'documents' / ident
+                self.assertEqual((folder / 'original.pdf').read_bytes(), pdf)
+                self.assertEqual(json.loads((folder / 'document.json').read_text('utf-8'))['name'], 'first.pdf')
+            finally:
+                http.shutdown()
+                http.server_close()
+                worker.join()
+        print('PASS: PDF import preserves the original and a renamed copy reuses the document')
 
 
 @unittest.skipUnless(os.environ.get('READMASTER_TEST_URL'), 'Set READMASTER_TEST_URL for running-server integration tests')

@@ -1,0 +1,28 @@
+{
+  "stage": "active",
+  "require_entry": true,
+  "commands": [
+    [
+      "python",
+      "scripts/verify_reader_http.py",
+      "--if-available"
+    ],
+    [
+      "node",
+      "tests/word-count.cjs"
+    ],
+    [
+      "node",
+      "tests/search-browser.cjs"
+    ],
+    [
+      "node",
+      "tests/reader-menu-browser.cjs"
+    ],
+    [
+      "node",
+      "tests/progress-browser.cjs"
+    ]
+  ],
+  "reason": ""
+}
