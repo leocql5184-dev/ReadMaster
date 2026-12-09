@@ -3,7 +3,7 @@ reading tool for amateur
 
 ReadMaster 是<img src="assets/readme/student.svg" alt="初入科研的大学生" width="236.67" height="33.73">做的面向初入科研的大学生的 Windows 论文阅读器。中文译文显示在 PDF 正文原来的位置；遇到术语、长句或值得学习的科研表达，点击句块即可查看对应英文，再次点击恢复中文。
 
-[项目文档](docs/README.md) · [架构说明](ARCHITECTURE.md) · [测试与验收记录](docs/verification.md)
+[项目文档](docs/README.md) · [开发地图（AGENTS.md）](AGENTS.md) · [架构说明](ARCHITECTURE.md) · [测试与验收记录](docs/verification.md)
 
 ## 为什么做这个产品
 

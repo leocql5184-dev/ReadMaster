@@ -12,7 +12,7 @@ SOURCE_DIRS = {'readmaster', 'web', 'scripts', 'tests', 'prompts', 'licenses', '
 SOURCE_EXTENSIONS = {'.py', '.js', '.cjs', '.html', '.css', '.md', '.txt', '.json', '.cs', '.iss', '.manifest'}
 PRIVATE_NOTES = {'版本备份.md', '产品概述.md', 'PRODUCT.md', '竞品调研与产品评估.md',
                  '实现方案.md', 'Codex多智能体技术路线.md', '翻译流程决策.md',
-                 '优化待办.md', 'DESIGN.md', 'AGENTS.md', 'GITHUB发布评估.md'}
+                 '优化待办.md', 'DESIGN.md', 'GITHUB发布评估.md'}
 PUBLIC_PROJECT_FILES = {
     'docs/README.md',
     'docs/product-specs/new-user-onboarding.md',
