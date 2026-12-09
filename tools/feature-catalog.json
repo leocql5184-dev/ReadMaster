@@ -1,0 +1,104 @@
+{
+  "paper-library": {
+    "name": "文献库",
+    "state": "released",
+    "surface": "api",
+    "entry": "导入 PDF、查看文献库并管理本地文献",
+    "method": "通过本机 HTTP 导入合成 PDF，改名后再次导入，核对列表和去重；关闭时检查拒绝和磁盘状态。",
+    "on": "PDF 已保存，重复导入复用文献",
+    "off": "文献库已关闭",
+    "probe": "tests/feature_probe.py",
+    "inputs": [
+      "readmaster/features.py",
+      "config/feature-gates.json",
+      "readmaster/server.py",
+      "readmaster/pdf.py"
+    ]
+  },
+  "bilingual-reader": {
+    "name": "双语阅读",
+    "state": "released",
+    "surface": "ui-flow",
+    "entry": "文献库 → 打开文献 → 点击译文核对原句",
+    "method": "在 Edge 打开已存合成文献，点击切换中英文并录制实际画面；关闭时检查页面提示。",
+    "on": "已在阅读页切换译文和原句",
+    "off": "双语阅读已关闭",
+    "probe": "tests/feature_probe.py",
+    "inputs": [
+      "readmaster/features.py",
+      "config/feature-gates.json",
+      "readmaster/server.py",
+      "web/app.js",
+      "web/index.html",
+      "tests/feature-reader.cjs"
+    ]
+  },
+  "model-profiles": {
+    "name": "模型连接设置",
+    "state": "released",
+    "surface": "api",
+    "entry": "Models → 保存连接设置",
+    "method": "通过本机 Models API 保存合成 Codex 配置并重新读取；关闭时检查配置未变。",
+    "on": "模型连接设置已保存并可读回",
+    "off": "模型连接设置已关闭",
+    "probe": "tests/feature_probe.py",
+    "inputs": [
+      "readmaster/features.py",
+      "config/feature-gates.json",
+      "readmaster/server.py",
+      "readmaster/models.py",
+      "web/models.js"
+    ]
+  },
+  "paper-translation": {
+    "name": "翻译任务",
+    "state": "released",
+    "surface": "api",
+    "entry": "阅读器 → 开始翻译或暂停",
+    "method": "提交单页任务，观察任务状态和暂停信号；隔离模型工作进程。关闭时检查未调度任务。",
+    "on": "单页任务已启动并收到暂停请求",
+    "off": "翻译任务已关闭",
+    "probe": "tests/feature_probe.py",
+    "inputs": [
+      "readmaster/features.py",
+      "config/feature-gates.json",
+      "readmaster/server.py",
+      "readmaster/translation_schedule.py",
+      "readmaster/quality.py"
+    ]
+  },
+  "pdf-export": {
+    "name": "译文 PDF 导出",
+    "state": "released",
+    "surface": "api",
+    "entry": "生成译文 PDF、下载已生成的单语或双语文件",
+    "method": "提交未验收论文检查生成条件，再从下载接口读取合成的已生成 PDF；关闭时检查生成和下载均被拒绝。",
+    "on": "导出检查和已生成 PDF 下载通过",
+    "off": "译文 PDF 导出已关闭",
+    "probe": "tests/feature_probe.py",
+    "inputs": [
+      "readmaster/features.py",
+      "config/feature-gates.json",
+      "readmaster/server.py",
+      "readmaster/babeldoc_export.py",
+      "readmaster/babeldoc_replay.py"
+    ]
+  },
+  "model-diagnostics": {
+    "name": "本地模型诊断",
+    "state": "released",
+    "surface": "cli",
+    "entry": "launcher.py --check-models REPORT_JSON",
+    "method": "运行正式命令并读取路由诊断报告；检查运行环境齐备或缺少资源时的结果。",
+    "on": "已生成模型路由诊断报告",
+    "off": "本地模型诊断已关闭",
+    "probe": "tests/feature_probe.py",
+    "inputs": [
+      "readmaster/features.py",
+      "config/feature-gates.json",
+      "launcher.py",
+      "readmaster/model_routing.py",
+      "readmaster/quality.py"
+    ]
+  }
+}

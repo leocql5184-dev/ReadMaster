@@ -1,0 +1,137 @@
+name: Project knowledge
+on:
+  push:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  workflow_dispatch:
+  deployment_status:
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  knowledge:
+    if: github.event_name != 'deployment_status'
+    env:
+      PYTHONUTF8: '1'
+      HARNESS_EVIDENCE_TARGET: ${{ vars.HARNESS_EVIDENCE_TARGET || 'production' }}
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install reader and test dependencies
+        run: |
+          python -m pip install -r requirements.txt Pillow
+          npm ci
+      - name: Read labels on issues this pull request closes
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api graphql --paginate --slurp -F owner='{owner}' -F repo='{repo}' -F number="$NUMBER" \
+            -F query=@tools/closing-issues.graphql > "$RUNNER_TEMP/harness-issues.json"
+      - name: Check delivery evidence
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args+=(--linked-issues "$RUNNER_TEMP/harness-issues.json")
+          fi
+          set -o pipefail
+          python -B -X utf8 tools/check_delivery.py ci "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python -X utf8 tools/check_harness.py --public --ready
+      - name: Check documentation for regressions
+        if: ${{ !cancelled() }}
+        run: python -X utf8 tools/scan_docs.py --repo-root . --ci
+      - name: Run regression suite and acceptance scenarios
+        if: ${{ !cancelled() }}
+        run: python tools/verify_behavior.py run
+      - name: Upload observed feature evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harnessess-feature-evidence
+          path: .harnessess/evidence
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Review changes to tests and acceptance
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            echo "No previous revision supplied for diff review." >> "$GITHUB_STEP_SUMMARY"
+          else
+            set -o pipefail
+            python tools/verify_behavior.py review --base "$BASE" --github-repo "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish-current-features:
+    if: github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && github.event.deployment.payload.harnessess.run_id
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: harnessess-current-features
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bind artifact run to a released default-branch revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.deployment.sha }}
+          RUN_ID: ${{ github.event.deployment.payload.harnessess.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$RELEASE_SHA" HEAD
+          git worktree add --detach "$RUNNER_TEMP/harness-release" "$RELEASE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/feature-run.json"
+          python -c "import json,os; r=json.load(open(os.environ['RUNNER_TEMP']+'/feature-run.json')); assert r['head_sha']==os.environ['RELEASE_SHA'] and r['conclusion']=='success' and r['event']=='push' and r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']"
+      - uses: actions/download-artifact@v4
+        with:
+          name: harnessess-feature-evidence
+          run-id: ${{ github.event.deployment.payload.harnessess.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/feature-candidate
+      - name: Prepare decoders for captured media
+        run: |
+          if find "$RUNNER_TEMP/feature-candidate" -type f \( -name 'screenshot.*' -o -name 'recording.*' \) -print -quit | grep -q .; then
+            python -m pip install Pillow imageio-ffmpeg
+          fi
+      - name: Reconcile deployment and inspected visuals
+        run: |
+          python -B -X utf8 tools/verify_behavior.py publish --github-event "$GITHUB_EVENT_PATH" --bundle "$RUNNER_TEMP/feature-candidate" --release-root "$RUNNER_TEMP/harness-release"
+          python -B -X utf8 tools/scan_docs.py --repo-root . --ci
+      - name: Save the confirmed inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git add -- docs/FEATURES.md tools/current-release.json
+          if [[ -d docs/evidence/features ]]; then git add -- docs/evidence/features; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Record confirmed feature deployment"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$BRANCH"

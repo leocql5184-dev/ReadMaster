@@ -16,6 +16,11 @@ def main():
         os.environ.setdefault('READMASTER_COMET_MODE', 'quantized')
     sys.argv[1:] = remaining
     if options.check_models:
+        from readmaster.features import SWITCHES, unavailable
+        if not SWITCHES['model-diagnostics']:
+            Path(options.check_models).write_text(json.dumps(
+                {'passed': False, 'error': unavailable('model-diagnostics')}, ensure_ascii=False), encoding='utf-8')
+            return 1
         from readmaster.quality import CometBackend
         root = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
         report = {'mode': os.environ['READMASTER_COMET_MODE'], 'root': str(root),

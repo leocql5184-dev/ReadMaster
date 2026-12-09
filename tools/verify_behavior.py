@@ -103,9 +103,11 @@ def catalog(root, check_files=True):
     return records
 
 
-def run_test(args, root, entries=()):
+def run_test(args, root, entries=(), environment=None):
     argv = list(args)
     env = os.environ.copy()
+    if environment:
+        env.update(environment)
     if argv[0] == "python":
         argv[0] = sys.executable
         env["PYTHONIOENCODING"] = "utf-8"
@@ -115,7 +117,7 @@ def run_test(args, root, entries=()):
         argv[0] = executable
     print(f"RUN {args!r}", flush=True)
     result = subprocess.run(argv, cwd=root, env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE if entries else subprocess.STDOUT,
+                            stderr=subprocess.PIPE if entries or environment else subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace")
     if entries:
         observed = result.stdout.splitlines()
@@ -150,7 +152,49 @@ def run_scenario(row, root):
     return result
 
 
-def suite(root, records):
+def verify_feature_gates(root, evidence_dir=None):
+    from feature_registry import inspect_features
+    report, flags, rows, runner = inspect_features(root)
+    if report["errors"]:
+        raise ValueError("\n".join(report["errors"]))
+    if report["status"] != "checked":
+        print("Feature audit: " + report["status"])
+        return
+    if (root / "tools/feature-catalog.json").is_file():
+        from release_features import capture
+        output = evidence_dir or root / ".harnessess/evidence"
+        if evidence_dir is None:
+            cache = root / ".harnessess"
+            if cache.resolve() != cache:
+                raise ValueError("redirected evidence cache")
+            cache.mkdir(exist_ok=True)
+            ignore = cache / ".gitignore"
+            if not ignore.exists():
+                ignore.write_text("*\n", encoding="utf-8")
+        version = os.environ.get("GITHUB_SHA") or subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or "working-tree"
+        capture(root, output, os.environ.get("HARNESS_EVIDENCE_VERSION") or version,
+                os.environ.get("HARNESS_EVIDENCE_TARGET") or "candidate", verify_current=True)
+        return
+    count = 0
+    with tempfile.TemporaryDirectory(prefix="harnessess-gates-") as folder:
+        snapshot = Path(folder) / "gates.json"
+        for key, row in rows.items():
+            if row["state"] == "retired":
+                continue
+            for state, opposite in (("on", "off"), ("off", "on")):
+                snapshot.write_text(json.dumps(dict(flags, **{key: state == "on"})), encoding="utf-8")
+                result = run_test([*runner, row["probe"], key], root, environment={
+                    "HARNESS_GATE_SNAPSHOT": str(snapshot), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+                lines = result.stdout.splitlines()
+                if result.returncode or row[state] not in lines or row[opposite] in lines:
+                    raise ValueError(f"{key} {state}: expected {row[state]!r}; observed:\n{result.stdout}\n{result.stderr or ''}")
+                count += 1
+    print(f"PASS: {count} feature gate observations ({report['released']} released)")
+
+
+def suite(root, records, evidence_dir=None):
+    verify_feature_gates(root, evidence_dir)
     config = json.loads(inside(root, "tools/harness-suite.json").read_text(encoding="utf-8-sig"))
     if not isinstance(config, dict) or not isinstance(config.get("commands"), list):
         raise ValueError("configure stage and commands in tools/harness-suite.json")
@@ -350,7 +394,26 @@ def review(root, records, args):
     findings = set()
     withdrawals = {}
     for name in sorted(set(filter(None, paths))):
-        if name == "tools/harness-suite.json" or name.startswith(".github/workflows/"):
+        if name in {"docs/FEATURES.md", "tools/feature-catalog.json"} and git(root, "ls-tree", "--name-only", base, "--", name).strip():
+            from feature_registry import ledger_rows
+            old = git(root, "show", base + ":" + prefix + name)
+            past = (json.loads(old) if name.endswith(".json") else
+                    ledger_rows(old) if "<!-- harness-features -->" in old else {})
+            catalog_file = root / "tools/feature-catalog.json"
+            if catalog_file.is_file():
+                current = json.loads(catalog_file.read_text(encoding="utf-8-sig"))
+            elif (root / name).is_file() and name.endswith(".md"):
+                body = (root / name).read_text(encoding="utf-8-sig")
+                current = ledger_rows(body) if "<!-- harness-features -->" in body else {}
+            else:
+                current = {}
+            for key, prior in past.items():
+                now = current.get(key)
+                if prior["state"] == "released" and (not now or now["state"] != "released"):
+                    findings.add(f"Review withdrawn released feature: {key}")
+                if now and any(prior.get(k) != now.get(k) for k in ("probe","on","off","method","entry","surface","inputs","model_check")):
+                    findings.add(f"Review changed gate observations: {key}")
+        if name in {"tools/harness-suite.json", "tools/feature-audit.json", "tools/current-release.json"} or name.startswith(".github/workflows/"):
             findings.add(f"Review verification configuration: {name}")
         if name.startswith("docs/product-specs/") and name.endswith(".md"):
             if git(root, "ls-tree", "--name-only", base, "--", name).strip():
@@ -421,7 +484,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     modes = parser.add_subparsers(dest="mode", required=True)
-    modes.add_parser("run", help="run the project suite and all active automated scenarios")
+    run = modes.add_parser("run", help="run the project suite and all active automated scenarios")
+    run.add_argument("--evidence-dir", type=Path)
+    capture = modes.add_parser("capture", help="record candidate evidence without declaring a release")
+    capture.add_argument("--out", type=Path, required=True)
+    capture.add_argument("--version", required=True)
+    capture.add_argument("--target", required=True)
+    capture.add_argument("--feature", action="append", default=[])
+    publish = modes.add_parser("publish", help="update current features after a successful deployment")
+    origin = publish.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--deployment", type=Path)
+    origin.add_argument("--github-event", type=Path, help="successful GitHub deployment_status payload")
+    publish.add_argument("--bundle", type=Path, required=True)
+    publish.add_argument("--release-root", type=Path, help="clean source checkout of the deployed commit")
+    modes.add_parser("refresh", help="rebuild the current view from the verified deployment receipt")
     modes.add_parser("list", help="validate the acceptance catalog and list traceability")
     baseline = modes.add_parser("compare", help="verify named scenarios on old and current implementations")
     baseline.add_argument("--base", required=True)
@@ -435,6 +511,17 @@ def main():
     args = parser.parse_args()
     root = args.root.resolve()
     try:
+        from feature_registry import require_capability
+        require_capability("behavior-check")
+        if args.mode in {"publish", "capture", "refresh"}:
+            import release_features
+            if args.mode == "capture":
+                release_features.capture(root, args.out, args.version, args.target, args.feature)
+            elif args.mode == "publish":
+                release_features.publish(root, args.deployment, args.bundle, github_event=args.github_event, release_root=args.release_root)
+            else:
+                release_features.refresh(root)
+            return 0
         records = catalog(root, check_files=args.mode != "review")
         if args.mode == "list":
             for key, row in records.items():
@@ -448,7 +535,7 @@ def main():
                 else:
                     print("  ENTRY unregistered")
         elif args.mode == "run":
-            suite(root, records)
+            suite(root, records, args.evidence_dir)
         elif args.mode == "compare":
             compare(root, records, args.base, args.ids)
         else:

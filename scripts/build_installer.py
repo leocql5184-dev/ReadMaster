@@ -54,7 +54,8 @@ def stage():
     run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--onedir',
          '--name', 'ReadMaster', '--distpath', WORK/'desktop', '--workpath', WORK/'pyinstaller',
          '--specpath', WORK, '--icon', ROOT/'assets/ReadMaster.ico',
-         '--add-data', str(ROOT/'assets')+';assets', '--add-data', str(ROOT/'web')+';web', ROOT/'launcher.py'], WORK/'desktop-build.log')
+         '--add-data', str(ROOT/'assets')+';assets', '--add-data', str(ROOT/'web')+';web',
+         '--add-data', str(ROOT/'config/feature-gates.json')+';config', ROOT/'launcher.py'], WORK/'desktop-build.log')
     copy_tree(WORK/'desktop/ReadMaster', PAYLOAD)
     print('Copying portable runtimes and licensed assets...', flush=True)
     for name in ('codex', 'babeldoc', 'comet'):

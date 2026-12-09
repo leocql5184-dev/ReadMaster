@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "inventory": "reviewed",
+  "sources": [
+    "config/feature-gates.json"
+  ],
+  "runner": [
+    "python"
+  ]
+}

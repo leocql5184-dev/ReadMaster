@@ -23,6 +23,7 @@ from .pipeline import run_batch, glossary_schema, translation_schema, validate_t
 from . import progress as task_progress
 from .checkpoints import paragraph_batches, CHAR_THRESHOLD
 from .models import ModelStore, connection, decrypt_key
+from . import features
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 HOME = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else ROOT
@@ -403,7 +404,7 @@ def process_document(ident, start_page=1, end_page=None, outline_only=False, mod
 def public_doc(doc):
     result = copy.deepcopy(doc)
     from .babeldoc_runtime import available
-    result['pdf_export_available'] = available(HOME)
+    result['pdf_export_available'] = features.SWITCHES['pdf-export'] and available(HOME)
     if result.get('pdf_export', {}).get('state') == 'ready':
         from .babeldoc_replay import ApprovedReplay
         if result['pdf_export'].get('translation_version') != ApprovedReplay(doc).version:
@@ -465,11 +466,20 @@ class Handler(BaseHTTPRequestHandler):
     def valid_host(self):
         return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
 
+    def feature_available(self, path):
+        feature = features.route_feature(path)
+        if feature is None or features.SWITCHES[feature]:
+            return True
+        self.response(503, {"error": features.unavailable(feature)})
+        return False
+
     def do_GET(self):
         if not self.valid_host():
             return self.response(403, {"error": "仅允许本机访问"})
         parsed = urllib.parse.urlparse(self.path)
         path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
+        if not self.feature_available(path):
+            return
         try:
             if path == "/api/documents":
                 with GUARD:
@@ -542,6 +552,8 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length)
             if len(raw) != length:
                 raise ValueError("文件上传未完成")
+            if not self.feature_available(path):
+                return
             # Drain the bounded request body before closing a rejected POST;
             # otherwise Windows can reset the socket and hide the 409 response.
             if SHUTTING_DOWN.is_set() and path not in ("/api/pause", "/api/progress", "/api/shutdown"):

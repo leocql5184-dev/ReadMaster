@@ -1,6 +1,6 @@
 # ReadMaster 开发地图
 
-修改代码前，从用户能观察到的行为找到对应规格、实现和回归用例。开发环境与启动方法见 [README](README.md)，产品与使用文档见 [docs](docs/)。
+这份地图供开发者和代理定位规格、实现和回归用例。安装与启动从 [README](README.md) 进入，[文档首页](docs/README.md)列出阅读入口，完整目录见 [docs/](docs/)。
 
 <!-- harnessess:navigation -->
 ## harnessess 项目导航
@@ -12,6 +12,7 @@
 | 翻译、修订与全文验收 | [架构地图](ARCHITECTURE.md)、[翻译调度](readmaster/translation_schedule.py)、[质量控制](readmaster/quality.py) | [评分门槛](tests/test_quality.py)、[独立验收](tests/test_quality_acceptance.py) |
 | COMET 评分进程 | [进程生命周期](readmaster/comet_service.py) | [取消、复用与空闲退出](tests/test_comet_service.py) |
 | Windows 打包与发布 | [发行说明](WINDOWS安装与发布.md)、[安装包构建](scripts/build_installer.py) | [安装验证](scripts/verify_installer.py) |
+| 功能开关与发布状态 | [上线功能清单](docs/FEATURES.md)、[源码功能登记](tools/feature-catalog.json)、[部署与回执](docs/RELEASES.md) | [双态探针](tests/feature_probe.py)、[行为验收规范](docs/ACCEPTANCE.md) |
 
 ## 提交前验证
 

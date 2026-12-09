@@ -1,0 +1,8 @@
+{
+  "project-init": true,
+  "project-restructure": true,
+  "knowledge-check": true,
+  "behavior-check": true,
+  "delivery-check": true,
+  "document-scan": true
+}

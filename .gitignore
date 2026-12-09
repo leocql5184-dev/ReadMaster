@@ -1,5 +1,6 @@
 .venv/
 .build/
+.harnessess/
 /ReadMaster.exe
 /_internal/
 build/

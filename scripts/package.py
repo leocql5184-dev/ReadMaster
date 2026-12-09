@@ -29,7 +29,8 @@ if not (comet_runtime/'python.exe').is_file() or not (comet_runtime/'runtime-man
 subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--clean','--windowed','--onedir',
     '--name','ReadMaster','--distpath',str(dist),'--workpath',str(root/'.build/pyinstaller'),
     '--specpath',str(root/'.build'),'--icon',str(root/'assets/ReadMaster.ico'),
-    '--add-data',str(root/'assets')+';assets','--add-data',str(root/'web')+';web',str(root/'launcher.py')],
+    '--add-data',str(root/'assets')+';assets','--add-data',str(root/'web')+';web',
+    '--add-data',str(root/'config/feature-gates.json')+';config',str(root/'launcher.py')],
     check=True,cwd=root,env={**os.environ,'PYINSTALLER_CONFIG_DIR':str(root/'.build/pyinstaller-cache')})
 generated=dist/'ReadMaster'
 if target.exists():
@@ -44,6 +45,8 @@ shutil.copytree(comet_runtime,target/'tools/comet',ignore=shutil.ignore_patterns
 source=target/'source'
 for folder in ('readmaster','web','scripts','tests','assets'):
     shutil.copytree(root/folder,source/folder,ignore=shutil.ignore_patterns('__pycache__','paper_sets'))
+(source/'config').mkdir()
+shutil.copy2(root/'config/feature-gates.json',source/'config')
 for name in ('launcher.py','requirements.txt','requirements-comet.txt','requirements-babeldoc.txt','requirements-babeldoc-lock.txt','README.md','LICENSE','THIRD-PARTY-NOTICES.md','BabelDOC接入记录.md','COMET评估接入.md','XCOMET量化说明.md','COMETKiwi量化说明.md'):
     shutil.copy2(root/name,target/name)
     if name in ('launcher.py','requirements.txt','requirements-comet.txt','requirements-babeldoc.txt','requirements-babeldoc-lock.txt'):

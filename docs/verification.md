@@ -5,8 +5,15 @@
 从仓库根目录使用 Python 3.12 虚拟环境，按[开发运行说明](../README.md#使用与运行)安装依赖。浏览器回归需要 Node.js、Playwright 和 Microsoft Edge。可以在本地安装 Playwright，或用 `READMASTER_PLAYWRIGHT` 指向现有的 Playwright 包。
 
 ```powershell
+.venv\Scripts\python.exe -m pip install -r requirements.txt Pillow
+npm ci
+.venv\Scripts\python.exe -X utf8 tools/check_harness.py --public --ready
 .venv\Scripts\python.exe tools/verify_behavior.py run
 ```
+
+六项源码功能各运行一次开启态和关闭态。探针使用临时文献库、合成 PDF 和本机服务。双语阅读从 Edge 文献库实际打开论文，录下中文、英文和恢复译文的画面。其他探针记录导入去重、模型配置读写、翻译任务调度与暂停、导出前置条件与文件下载、模型诊断命令的实际结果。[功能登记](../tools/feature-catalog.json) · [双态探针](../tests/feature_probe.py)
+
+运行后可打开 `.harnessess/evidence/bundle.json`，按功能摘要找到终端图和阅读录屏。GitHub Actions 的同名证据在 `harnessess-feature-evidence` 制品中。翻译调度探针隔离外部模型调用，导出探针使用预生成的合成文件。整篇译文质量和新安装包需要另行验收。[部署与回执](RELEASES.md)
 
 套件会执行 Python 单元与集成测试、Node 字数统计，以及三个无头 Edge 场景。生成式 PDF 用例自行建立临时文献库，检查导入后能读回原文件，以及同一文件改名后仍能复用。
 

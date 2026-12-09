@@ -1,0 +1,3 @@
+scan_docs.py text eol=lf
+feature_registry.py text eol=lf
+feature_evidence.py text eol=lf

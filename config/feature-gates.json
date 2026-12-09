@@ -1,0 +1,8 @@
+{
+  "paper-library": true,
+  "bilingual-reader": true,
+  "model-profiles": true,
+  "paper-translation": true,
+  "pdf-export": true,
+  "model-diagnostics": true
+}

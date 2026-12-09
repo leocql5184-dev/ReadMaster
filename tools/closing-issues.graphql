@@ -1,0 +1,14 @@
+query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 50, after: $endCursor) {
+        nodes {
+          repository { nameWithOwner }
+          number
+          labels(first: 100) { totalCount nodes { name } }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
